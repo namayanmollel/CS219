@@ -1,0 +1,5 @@
+node_modules/
+.env
+MONGO_URI=mongodb+srv://namayanmollel0_user:4pOI9Q43kVgnp6qT@simpleschedule.selxwiz.mongodb.net/simpleschedule
+PORT=3000
+SESSION_SECRET=aeae820eb6ba4dcf93449b1c2e0afe82
