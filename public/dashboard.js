@@ -50,6 +50,9 @@ const pageInfo = {
 
 // ---------- 3. The menu (same as Step 5) ----------
 function showPage(pageName) {
+    document.getElementById("topbar-new-button").style.display =
+    pageName === "dashboard" ? "" : "none";
+    sessionStorage.setItem("currentPage", pageName);
   pages.forEach(function (page) {
     page.classList.remove("active");
   });
@@ -103,6 +106,12 @@ async function loadUser() {
   document.getElementById("settings-name").value = user.name;
   document.getElementById("settings-email").value = user.email;
 
+  document.getElementById("settings-timezone").value =
+  user.timezone || "Eastern Time (ET)";
+
+  document.getElementById("settings-link").value =
+  user.meetingLink || "";
+
   // NEW in Step 13: the link guests use to book with this user
   const bookingLink = "booking.html?host=" + encodeURIComponent(user.email);
   const shareLink = document.getElementById("share-link");
@@ -119,6 +128,143 @@ signOutButtons.forEach(function (button) {
   });
 });
 
+// ---------- Availability ----------
+
+const availabilityRows = document.querySelectorAll(
+  "#availability-page .day-row"
+);
+
+const availabilityMessage = document.getElementById(
+  "availability-message"
+);
+
+const saveAvailabilityButton = document.getElementById(
+  "save-availability"
+);
+
+async function saveAvailability() {
+  const availability = [];
+
+  availabilityRows.forEach(function (row) {
+    const times = row.querySelectorAll('input[type="time"]');
+
+    availability.push({
+      day: row.dataset.day,
+      enabled: row.querySelector('input[type="checkbox"]').checked,
+      start: times[0].value,
+      end: times[1].value
+    });
+  });
+
+  for (const day of availability) {
+    if (day.enabled && (!day.start || !day.end || day.start >= day.end)) {
+      availabilityMessage.textContent =
+        "Please check the hours for " + day.day + ".";
+      return;
+    }
+  }
+
+  saveAvailabilityButton.disabled = true;
+  availabilityMessage.textContent = "Saving...";
+
+  try {
+    const result = await apiRequest(
+      "PUT",
+      "/api/availability",
+      { availability: availability }
+    );
+
+    if (result.success) {
+      availabilityMessage.textContent = "Availability saved!";
+    } else {
+      availabilityMessage.textContent =
+        result.error || "Unable to save availability.";
+    }
+  } catch (error) {
+    availabilityMessage.textContent = "Unable to save availability.";
+  } finally {
+    saveAvailabilityButton.disabled = false;
+  }
+}
+
+async function loadAvailability() {
+  try {
+    const result = await apiRequest("GET", "/api/availability");
+
+    if (!Array.isArray(result.availability)) {
+      availabilityMessage.textContent = "Unable to load availability.";
+      return;
+    }
+
+    availabilityRows.forEach(function (row) {
+      const day = result.availability.find(function (item) {
+        return item.day === row.dataset.day;
+      });
+
+      if (day) {
+        const times = row.querySelectorAll('input[type="time"]');
+
+        row.querySelector('input[type="checkbox"]').checked =
+          day.enabled;
+
+        times[0].value = day.start;
+        times[1].value = day.end;
+      }
+    });
+  } catch (error) {
+    availabilityMessage.textContent = "Unable to load availability.";
+  }
+}
+
+saveAvailabilityButton.addEventListener("click", saveAvailability);
+
+// ---------- Settings ----------
+
+const saveSettingsButton = document.getElementById("save-settings");
+const settingsMessage = document.getElementById("settings-message");
+
+async function saveSettings() {
+  const settings = {
+    name: document.getElementById("settings-name").value.trim(),
+    email: document.getElementById("settings-email").value.trim(),
+    timezone: document.getElementById("settings-timezone").value,
+    meetingLink: document.getElementById("settings-link").value.trim()
+  };
+
+  saveSettingsButton.disabled = true;
+  settingsMessage.textContent = "Saving...";
+  settingsMessage.style.color = "#64748b";
+
+  try {
+    const result = await apiRequest("PUT", "/api/settings", settings);
+
+    if (result.success) {
+      settingsMessage.textContent = "Settings saved successfully!";
+      settingsMessage.style.color = "#166534";
+      await loadUser();
+    } else {
+      settingsMessage.textContent =
+        result.error || "Unable to save settings.";
+      settingsMessage.style.color = "#dc2626";
+    }
+  } catch (error) {
+    settingsMessage.textContent = "Unable to save settings.";
+    settingsMessage.style.color = "#dc2626";
+  } finally {
+    saveSettingsButton.disabled = false;
+  }
+}
+
+saveSettingsButton.addEventListener("click", saveSettings);
+
 // ---------- 6. Start ----------
-showPage("dashboard");
+const savedPage = sessionStorage.getItem("currentPage");
+
+showPage(
+  Object.prototype.hasOwnProperty.call(pageInfo, savedPage)
+    ? savedPage
+    : "dashboard"
+);
+
 loadUser();
+loadAvailability();

@@ -167,38 +167,57 @@
     </section>
 
     <!-- ========== PAGE 3: Availability ========== -->
-    <section class="page" id="availability-page">
-      <div class="panel">
-        <h2>Weekly hours</h2>
-        <p class="muted">Choose the times when people can book an appointment.</p>
+  <section class="page" id="availability-page">
+    <div class="panel">
+      <h2>Weekly hours</h2>
+      <p class="muted">Choose the times when people can book an appointment.</p>
 
-        <div class="day-row">
-          <label><input type="checkbox" checked> Monday</label>
-          <input type="time" value="09:00"> to <input type="time" value="17:00">
-        </div>
-        <div class="day-row">
-          <label><input type="checkbox" checked> Tuesday</label>
-          <input type="time" value="09:00"> to <input type="time" value="17:00">
-        </div>
-        <div class="day-row">
-          <label><input type="checkbox" checked> Wednesday</label>
-          <input type="time" value="09:00"> to <input type="time" value="17:00">
-        </div>
-        <div class="day-row">
-          <label><input type="checkbox" checked> Thursday</label>
-          <input type="time" value="09:00"> to <input type="time" value="17:00">
-        </div>
-        <div class="day-row">
-          <label><input type="checkbox" checked> Friday</label>
-          <input type="time" value="09:00"> to <input type="time" value="17:00">
-        </div>
-
-        <div class="info-box">
-          <strong>Keep it simple.</strong> For this project, each day needs only one available time range.
-        </div>
+      <div class="day-row" data-day="Monday">
+        <label><input type="checkbox" checked> Monday</label>
+        <input type="time" value="09:00"> to <input type="time" value="17:00">
       </div>
-    </section>
 
+      <div class="day-row" data-day="Tuesday">
+        <label><input type="checkbox" checked> Tuesday</label>
+        <input type="time" value="09:00"> to <input type="time" value="17:00">
+      </div>
+
+      <div class="day-row" data-day="Wednesday">
+        <label><input type="checkbox" checked> Wednesday</label>
+        <input type="time" value="09:00"> to <input type="time" value="17:00">
+      </div>
+
+      <div class="day-row" data-day="Thursday">
+        <label><input type="checkbox" checked> Thursday</label>
+        <input type="time" value="09:00"> to <input type="time" value="17:00">
+      </div>
+
+      <div class="day-row" data-day="Friday">
+        <label><input type="checkbox" checked> Friday</label>
+        <input type="time" value="09:00"> to <input type="time" value="17:00">
+      </div>
+
+      <div class="day-row" data-day="Saturday">
+        <label><input type="checkbox"> Saturday</label>
+        <input type="time" value="09:00"> to <input type="time" value="17:00">
+      </div>
+
+      <div class="day-row" data-day="Sunday">
+        <label><input type="checkbox"> Sunday</label>
+        <input type="time" value="09:00"> to <input type="time" value="17:00">
+      </div>
+
+    
+         <div class="availability-actions">
+        <p id="availability-message" role="status"></p>
+
+        <button type="button" class="primary-btn" id="save-availability">
+          Save availability
+        </button>
+      </div>
+
+    </div>
+  </section>
     <!-- ========== PAGE 4: Settings ========== -->
     <section class="page" id="settings-page">
       <form class="panel simple-form">
@@ -222,7 +241,11 @@
         <label for="settings-link">Meeting link</label>
         <input type="url" id="settings-link" value="https://meet.example.com/alex">
 
-        <button type="button" class="primary-btn">Save settings</button>
+        <button type="button" class="primary-btn" id="save-settings">
+            Save settings
+        </button>
+
+        <p id="settings-message" role="status"></p>
       </form>
     </section>
 

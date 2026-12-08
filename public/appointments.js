@@ -36,6 +36,15 @@ function splitDate(dateText) {
   return { month: monthShort[Number(parts[1]) - 1], day: String(Number(parts[2])) };
 }
 
+function isUpcoming(appointment) {
+  const appointmentDate = new Date(
+    appointment.date + "T" + appointment.time + ":00"
+  );
+
+  return appointment.status === "upcoming" &&
+    appointmentDate >= new Date();
+}
+
 // ---------- 2. Our data: CHANGED — starts empty, filled from the server ----------
 let appointments = [];
 let currentFilter = "upcoming";
@@ -64,11 +73,16 @@ async function loadAppointments() {
 // ---------- 5. Draw the Appointments list (same idea as Step 7) ----------
 function renderAppointments() {
   const visible = appointments.filter(function (appointment) {
-    if (currentFilter === "all") {
-      return true;
-    }
-    return appointment.status === currentFilter;
-  });
+  if (currentFilter === "all") {
+    return true;
+  }
+
+  if (currentFilter === "upcoming") {
+    return isUpcoming(appointment);
+  }
+
+  return appointment.status === currentFilter;
+});
 
   recordsHeading.textContent = visible.length + " appointments";
   appointmentList.innerHTML = "";
@@ -101,7 +115,7 @@ function renderAppointments() {
       formatTime(appointment.time) + " · " + appointment.type + " · " + appointment.guestEmail;
 
     const actionArea = row.querySelector(".row-action");
-    if (appointment.status === "upcoming") {
+    if (isUpcoming(appointment)) {
       const cancelButton = document.createElement("button");
       cancelButton.className = "text-button danger";
       cancelButton.textContent = "Cancel";
@@ -109,9 +123,11 @@ function renderAppointments() {
         cancelAppointment(appointment._id); // MongoDB ids are called "_id"
       });
       actionArea.appendChild(cancelButton);
-    } else {
-      actionArea.innerHTML = '<span class="badge-cancelled">Cancelled</span>';
-    }
+    } else if (appointment.status === "cancelled") {
+  actionArea.innerHTML = '<span class="badge-cancelled">Cancelled</span>';
+  } else {
+  actionArea.innerHTML = '<span class="badge-completed">Completed</span>';
+  }
 
     appointmentList.appendChild(row);
   });

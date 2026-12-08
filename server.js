@@ -183,7 +183,12 @@ async function handleMe(req, res) {
     return;
   }
   // Only send safe fields. NEVER send salt or passwordHash to the browser.
-  sendJson(res, 200, { name: user.name, email: user.email });
+  sendJson(res, 200, {
+  name: user.name,
+  email: user.email,
+  timezone: user.timezone || "Eastern Time (ET)",
+  meetingLink: user.meetingLink || ""
+});
 }
 
 // POST /api/logout  — forget this token
@@ -201,6 +206,148 @@ async function handleGetAppointments(req, res, user) {
     .sort({ date: 1, time: 1 })      // 1 = oldest first
     .toArray();
   sendJson(res, 200, appointments);
+}
+
+// ---------- Settings ----------
+
+async function handleSaveSettings(req, res, user) {
+  const body = await readBody(req);
+
+  const name = String(body.name || "").trim();
+  const email = String(body.email || "").trim().toLowerCase();
+  const timezone = String(body.timezone || "");
+  const meetingLink = String(body.meetingLink || "").trim();
+
+  const validTimezones = [
+    "Eastern Time (ET)",
+    "Central Time (CT)",
+    "Mountain Time (MT)",
+    "Pacific Time (PT)"
+  ];
+
+  if (name.length < 2) {
+    sendJson(res, 400, { error: "Please enter your full name." });
+    return;
+  }
+
+  if (!isValidEmail(email)) {
+    sendJson(res, 400, { error: "Please enter a valid email." });
+    return;
+  }
+
+  if (!validTimezones.includes(timezone)) {
+    sendJson(res, 400, { error: "Please select a valid time zone." });
+    return;
+  }
+
+  if (meetingLink) {
+    try {
+      const link = new URL(meetingLink);
+
+      if (!["http:", "https:"].includes(link.protocol)) {
+        throw new Error("Invalid link");
+      }
+    } catch {
+      sendJson(res, 400, { error: "Please enter a valid meeting link." });
+      return;
+    }
+  }
+
+  const existingUser = await db.collection("users").findOne({
+    email: email,
+    _id: { $ne: user._id }
+  });
+
+  if (existingUser) {
+    sendJson(res, 409, { error: "This email is already in use." });
+    return;
+  }
+
+  await db.collection("users").updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        name: name,
+        email: email,
+        timezone: timezone,
+        meetingLink: meetingLink
+      }
+    }
+  );
+
+  sendJson(res, 200, {
+    success: true,
+    message: "Settings saved successfully."
+  });
+}
+
+// ---------- Availability ----------
+
+function defaultAvailability() {
+  const days = [
+    "Monday", "Tuesday", "Wednesday",
+    "Thursday", "Friday", "Saturday", "Sunday"
+  ];
+
+  return days.map(function (day, index) {
+    return {
+      day: day,
+      enabled: index < 5,
+      start: "09:00",
+      end: "17:00"
+    };
+  });
+}
+
+async function handleGetAvailability(req, res, user) {
+  sendJson(res, 200, {
+    availability: user.availability || defaultAvailability()
+  });
+}
+
+async function handleSaveAvailability(req, res, user) {
+  const body = await readBody(req);
+  const availability = body.availability;
+  const validDays = defaultAvailability().map(day => day.day);
+  const validTime = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+  if (!Array.isArray(availability) || availability.length !== 7) {
+    sendJson(res, 400, {
+      error: "Please provide availability for all seven days."
+    });
+    return;
+  }
+
+  const seenDays = new Set();
+
+  for (const day of availability) {
+    if (
+      !day ||
+      !validDays.includes(day.day) ||
+      seenDays.has(day.day) ||
+      typeof day.enabled !== "boolean" ||
+      !validTime.test(day.start) ||
+      !validTime.test(day.end) ||
+      (day.enabled && day.start >= day.end)
+    ) {
+      sendJson(res, 400, {
+        error: "Invalid availability or working hours."
+      });
+      return;
+    }
+
+    seenDays.add(day.day);
+  }
+
+  await db.collection("users").updateOne(
+    { _id: user._id },
+    { $set: { availability: availability } }
+  );
+
+  sendJson(res, 200, {
+    success: true,
+    message: "Availability saved."
+  });
 }
 
 // POST /api/appointments  — add one appointment
@@ -261,6 +408,50 @@ async function handleCancelAppointment(req, res, user, id) {
   sendJson(res, 200, { message: "Appointment cancelled." });
 }
 
+function getAvailableSlots(host, date) {
+  const selectedDate = new Date(date + "T00:00:00Z");
+
+  if (
+    isNaN(selectedDate.getTime()) ||
+    selectedDate.toISOString().slice(0, 10) !== date
+  ) {
+    return [];
+  }
+
+  const days = [
+    "Sunday", "Monday", "Tuesday", "Wednesday",
+    "Thursday", "Friday", "Saturday"
+  ];
+
+  const dayName = days[selectedDate.getUTCDay()];
+  const availability = host.availability || defaultAvailability();
+
+  const day = availability.find(function (item) {
+    return item.day === dayName;
+  });
+
+  if (!day || !day.enabled) {
+    return [];
+  }
+
+  const start = day.start.split(":").map(Number);
+  const end = day.end.split(":").map(Number);
+
+  const startMinutes = start[0] * 60 + start[1];
+  const endMinutes = end[0] * 60 + end[1];
+
+  const slots = [];
+
+  for (let minute = startMinutes; minute + 30 <= endMinutes; minute += 30) {
+    const hours = String(Math.floor(minute / 60)).padStart(2, "0");
+    const minutes = String(minute % 60).padStart(2, "0");
+
+    slots.push(hours + ":" + minutes);
+  }
+
+  return slots;
+}
+
 // GET /api/booking-info?host=alex@example.com&date=2026-12-03
 // PUBLIC (no sign in): the host's name, and which times are already taken that day
 async function handleBookingInfo(req, res) {
@@ -282,7 +473,12 @@ async function handleBookingInfo(req, res) {
     return appointment.time;
   });
 
-  sendJson(res, 200, { name: host.name, takenTimes: takenTimes });
+  sendJson(res, 200, {
+  name: host.name,
+  takenTimes: takenTimes,
+  availability: host.availability || defaultAvailability(),
+  availableTimes: date ? getAvailableSlots(host, date) : []
+});
 }
 
 // POST /api/book  — PUBLIC: a guest books a time with a host
@@ -313,6 +509,15 @@ async function handleBook(req, res) {
     sendJson(res, 404, { error: "We couldn't find that booking page." });
     return;
   }
+
+  const availableSlots = getAvailableSlots(host, date);
+
+if (!availableSlots.includes(time)) {
+  sendJson(res, 400, {
+    error: "This time is unavailable. Please choose another time."
+  });
+  return;
+}
 
   // Don't allow two bookings at the same time
   const alreadyBooked = await db.collection("appointments").findOne({
@@ -371,6 +576,43 @@ const server = http.createServer(async function (req, res) {
       await handleBook(req, res);
       return;
     }
+
+    // Settings route
+if (req.method === "PUT" && urlPath === "/api/settings") {
+  const user = await getLoggedInUser(req);
+
+  if (!user) {
+    sendJson(res, 401, {
+      error: "Please sign in first."
+    });
+    return;
+  }
+
+  await handleSaveSettings(req, res, user);
+  return;
+}
+   
+    // Availability routes
+if (urlPath === "/api/availability") {
+  const user = await getLoggedInUser(req);
+
+  if (!user) {
+    sendJson(res, 401, {
+      error: "Please sign in first."
+    });
+    return;
+  }
+
+  if (req.method === "GET") {
+    await handleGetAvailability(req, res, user);
+    return;
+  }
+
+  if (req.method === "PUT") {
+    await handleSaveAvailability(req, res, user);
+    return;
+  }
+}
 
     // Every /api/appointments route needs a signed-in user
     if (urlPath.startsWith("/api/appointments")) {

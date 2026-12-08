@@ -11,7 +11,8 @@ const monthNames = [
 
 // CHANGED from Step 6: times are stored as "HH:MM" (24-hour), like the database.
 // We turn them into "9:00 AM" only when we show them.
-const allTimes = ["09:00", "10:00", "11:00", "13:00", "14:00", "15:00"];
+let availableTimes = [];
+let hostAvailability = [];
 
 // ---------- 2. Who are we booking with? Read ?host=... from the address bar ----------
 const params = new URLSearchParams(window.location.search);
@@ -62,8 +63,18 @@ function formatLongDate(date) {
 }
 
 function isAvailable(date) {
-  const dayOfWeek = date.getDay();
-  return date >= today && dayOfWeek !== 0 && dayOfWeek !== 6;
+  const days = [
+    "Sunday", "Monday", "Tuesday", "Wednesday",
+    "Thursday", "Friday", "Saturday"
+  ];
+
+  const dayName = days[date.getDay()];
+
+  const day = hostAvailability.find(function (item) {
+    return item.day === dayName;
+  });
+
+  return date >= today && !!day && day.enabled;
 }
 
 function getInitials(name) {
@@ -92,6 +103,8 @@ async function loadHost() {
   }
   document.getElementById("host-name").textContent = info.name;
   document.getElementById("host-avatar").textContent = getInitials(info.name);
+  hostAvailability = info.availability || [];
+drawCalendar();
 }
 
 // ---------- 7. Draw the month (same as Step 6) ----------
@@ -132,20 +145,44 @@ function drawCalendar() {
 async function selectDate(date) {
   selectedDate = date;
   selectedTime = null;
+
   detailsForm.classList.add("hidden");
+  timeList.textContent = "Loading available times...";
+
   drawCalendar();
 
-  const info = await getBookingInfo(toDateString(date));
-  takenTimes = info.takenTimes || [];
-  drawTimes();
+  try {
+    const info = await getBookingInfo(toDateString(date));
+
+    if (selectedDate !== date) {
+      return;
+    }
+
+    if (info.error) {
+      timeList.textContent = info.error;
+      return;
+    }
+
+    hostAvailability = info.availability || [];
+    availableTimes = info.availableTimes || [];
+    takenTimes = info.takenTimes || [];
+
+    drawCalendar();
+    drawTimes();
+  } catch (error) {
+    if (selectedDate === date) {
+      timeList.textContent = "Unable to load available times.";
+    }
+  }
 }
 
+  
 function drawTimes() {
   chosenDateText.textContent = formatLongDate(selectedDate);
   timeList.innerHTML = "";
 
   // Only show times that are NOT taken
-  const freeTimes = allTimes.filter(function (time) {
+  const freeTimes = availableTimes.filter(function (time) {
     return !takenTimes.includes(time);
   });
 
